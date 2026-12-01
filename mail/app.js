@@ -195,8 +195,10 @@ function stage4(){
     syncFields(t);
     const T=TEAMV[t]||{};const revs=Object.values(T.rev||{});
     $('#revs').innerHTML=`<h3>다른 조가 보낸 점검</h3>`+(revs.map(r=>`<div class="card2"><small>${esc(r.by)} (${r.from}조)</small>✓ ${(r.checks||[]).length}/${CHECKS.length}개${(r.checks||[]).length<CHECKS.length?` · 빠진 것: ${CHECKS.filter((_,i)=>!(r.checks||[]).includes(i)).map(esc).join(', ')}`:''}<br>👍 ${esc(r.good)}<br>✏️ ${esc(r.fix)}</div>`).join('')||'<p class="muted">아직 온 점검이 없어요.</p>');
-    const st=T.ok?`<div class="okbox">✅ 선생님 확인 완료! 학급 메일로 보내요. 받는 분 주소를 선생님과 함께 한 번 더 확인해요.</div>`:T.back?`<div class="backbox">✏️ 선생님: ${esc(T.back)}</div>`:T.ask?`<div class="card2">🙋 선생님 확인을 기다리는 중이에요. 그동안 소리 내어 한 번 더 읽어 봐요.</div>`:'';
+    const st=T.ok?`<div class="okbox">✅ 선생님 확인 완료! 이제 <b>내 개인 메일</b>(네이버·구글 등)로 보내요.<ol style="margin:6px 0 0;padding-left:20px"><li>[📋 제목 복사]·[📋 본문 복사]로 내 메일 쓰기 화면에 붙여 넣어요.</li><li><b>받는 사람</b>: 받는 분 주소를 복사해 붙여 넣고 한 글자씩 확인해요.</li><li><b>참조(CC)</b>에 담임 선생님 메일을 꼭 넣어요.</li><li>짝과 받는 사람·참조·제목을 다시 확인하고 [보내기]!</li><li>보낸 뒤 '보낸 메일함'에 있는지 확인해요.</li></ol><div class="row" style="margin-top:8px"><button class="ghost" id="cpS">📋 제목 복사</button><button class="ghost" id="cpB">📋 본문 복사</button></div></div>`:T.back?`<div class="backbox">✏️ 선생님: ${esc(T.back)}</div>`:T.ask?`<div class="card2">🙋 선생님 확인을 기다리는 중이에요. 그동안 소리 내어 한 번 더 읽어 봐요.</div>`:'';
     $('#stat').innerHTML=st;
+    const cp=(id,w)=>{const b=$(id);if(b)b.onclick=async()=>{const m=composed((TEAMV[t]||{}).f);try{await navigator.clipboard.writeText(w==='subj'?m.subj:m.body);b.textContent='복사했어요 ✓';}catch(e){b.textContent='복사 안 됨: 글을 드래그해 복사';}};};
+    cp('#cpS','subj');cp('#cpB','body');
     const done=!!T.ok;
     if(done&&!(ME.s4&&ME.s4.done)){ME.s4={done:true};roomRef(me.room).child('students/'+me.num+'/s4').update({done:true,at:Date.now()});drawSteps();}
   };
@@ -409,7 +411,7 @@ function teamsBox(S,st){
        ${st===4&&T.ok?`<button class="ghost" data-copy="${t}" data-what="subj">📋 제목 복사</button><button class="ghost" data-copy="${t}" data-what="body">📋 본문 복사</button>`:''}</div></div>`;
   }).join('');
   const head=st===2?'✍️ 조별 섭외 메일 초안 (실시간)':st===3?'🤝 바꿔 읽기: 1조→2조→3조→4조→1조 메일을 점검해요':'📨 고쳐 쓰고 보내기: 확인 요청이 오면 읽고 [✅ 보내도 좋아요]';
-  return `<div class="panel grid"><h2>${head}</h2>${st===4?'<p class="muted" style="margin:0">확인한 메일은 [📋 복사]로 학급 메일에 붙여 넣고, 조 아이들이 받는 분 주소를 함께 확인한 뒤 직접 [보내기]를 눌러요.</p>':''}</div><div class="gal2">${cards}</div>`;
+  return `<div class="panel grid"><h2>${head}</h2>${st===4?'<p class="muted" style="margin:0">✅를 누르면 아이 화면에도 [📋 복사]가 생겨요. 아이가 <b>자기 개인 메일</b>에 붙여 넣고, 받는 분 주소 확인 · <b>참조(CC)에 담임 메일</b> 넣기 · 제목 확인 후 직접 [보내기]를 눌러요.</p>':''}</div><div class="gal2">${cards}</div>`;
 }
 function quizStats(S,st){
   return ITEMS.map(q=>({q,no:ITEMS.filter(x=>x.st===q.st).indexOf(q)+1})).filter(r=>tvAll||r.q.st===st).map(r=>{

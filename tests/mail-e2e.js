@@ -110,6 +110,8 @@ const fail = m => { problems.push(m); console.log('❌', m); };
   for (const t of [1, 2, 4]) await T.click(`[data-ok="${t}"]`);
   await S[0].waitForSelector('.okbox', { timeout: 10000 }).catch(() => fail('1조에 확인 완료가 안 보임'));
   await S[4].waitForSelector('.okbox', { timeout: 10000 }).catch(() => fail('1조 짝에게 확인 완료가 안 보임'));
+  if (!(await S[0].$('#cpB'))) fail('학생 화면에 본문 복사 버튼이 없음');
+  if (!/개인 메일/.test(await S[0].textContent('.okbox')) || !/참조/.test(await S[0].textContent('.okbox'))) fail('개인 메일·참조 안내가 없음');
   await S[2].click('#ask');
   await T.waitForTimeout(800);
   await T.click('[data-ok="3"]');
