@@ -395,9 +395,34 @@ const check = (c, m) => c ? ok(m) : fail(m);
   check((await M()).acct[2].dpst === 100, '원래 컴퓨터로 다시 가져오면 노트북에서 한 일도 그대로');
   await P2.close();
 
-  /* ---------- 프로젝트 끝 ---------- */
+  /* ---------- 끝내기 되돌리기: 예전 판으로 끝낸 방(끝낼 때 주가를 한 번 더 움직임)도 마지막 장 마감 때로 ---------- */
+  const snapNow = () => T.evaluate(() => ({ prices: { ...M.prices }, fx: M.fx, rk: rankList().map(x => x.n + ':' + x.ret).join(','),
+    hold: JSON.stringify(Object.entries(M.acct).map(([n, a]) => [n, a.hold || {}, a.usd || 0, a.pt || 0])) }));
+  const pre = await snapNow();
+  console.log('   마지막 장 마감 순위', pre.rk);
+  await T.evaluate(async () => { await applyNews(); await endProject(); M.preEnd = null; saveM(); renderTV(); });
+  const legacyRk = await T.evaluate(() => rankList().map(x => x.n).join(','));
+  await T.click('#unend');
+  await T.waitForFunction(() => M.phase === 'closed');
+  const back = await snapNow();
+  check(JSON.stringify(back.prices) === JSON.stringify(pre.prices) && back.fx === pre.fx, '예전 판으로 끝낸 방 되돌리기: 주가·환율이 마지막 장 마감 때로');
+  check(back.rk === pre.rk && back.hold === pre.hold, `예전 판으로 끝낸 방 되돌리기: 순위·가진 주식·달러·예측 점수가 그대로 (${back.rk})`);
+  check((await T.textContent('#main')).includes('끝내기를 되돌려'), '되돌린 뒤 안내가 보임');
+
+  /* ---------- 프로젝트 끝: 마지막 장 마감 가격 그대로 ---------- */
   await T.click('#endBtn');
   await T.waitForFunction(() => M.phase === 'end');
+  const e1 = await T.evaluate(() => ({ prices: { ...M.prices }, rk: M.awards.rk.map(x => x.n + ':' + x.ret).join(','), shown: [...document.querySelectorAll('.rank .r span:first-of-type')].map(e => e.textContent).join(',') }));
+  check(JSON.stringify(e1.prices) === JSON.stringify(pre.prices), '끝낼 때 주가를 더 움직이지 않음');
+  check(e1.rk === pre.rk, `끝낸 뒤 시상 순위 = 마지막 장 마감 순위 (${e1.rk})`);
+  await T.click('#unend');
+  await T.waitForFunction(() => M.phase === 'closed');
+  const back2 = await snapNow();
+  check(back2.rk === pre.rk && back2.hold === pre.hold && !(await T.evaluate(() => Object.values(M.ops).some(o => o.fin))), '끝내기 되돌리기(새 판): 정산 전 그대로 돌아옴');
+  await T.click('#endBtn');
+  await T.waitForFunction(() => M.phase === 'end');
+  // 앞에서 두 번 끝내며 줄 선 다했니 읽기가 끝날 때까지 기다려요
+  await T.waitForFunction(() => Object.values(M.ops).filter(o => o.fin).every(o => o.snap), null, { timeout: 20000 });
   const m3 = await M();
   const fin = Object.values(m3.ops).filter(o => o.fin);
   const allSold = Object.values(m3.acct).every(a => !Object.keys(a.hold).length && a.cash === 0 && !a.usd && !a.dpst && !a.sav);
@@ -415,6 +440,7 @@ const check = (c, m) => c ? ok(m) : fail(m);
   DH.C3.cookie += m3.ops.fin3.n;
   await T.click('[data-v="3|out"]');
   await T.waitForFunction(() => M.ops.fin3.st === 'done', null, { timeout: 10000 });
+  check(!(await T.$('#unend')) || !(await T.evaluate(() => canUnend())), '쿠키를 하나라도 돌려준 뒤에는 되돌리기 없음');
   for (const n of [1, 2, 4]) await T.click(`[data-m="${n}|out"]`);
   await T.waitForFunction(() => Object.values(M.ops).every(o => o.st !== 'wait'));
   ok('마지막 정산 쿠키를 모두 돌려줌');
