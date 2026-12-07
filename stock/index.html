@@ -1120,7 +1120,7 @@ function autoNews(){
   const i=NEWS.findIndex((_,k)=>!M.used.includes(k));return {...NEWS[i<0?Math.floor(Math.random()*NEWS.length):i],i:i<0?null:i};
 }
 function autoDue(){
-  const c=M.cfg;if(!c.open||AUTOING||M.phase!=='closed'||!M.day||M.day>=c.days)return false;
+  const c=M.cfg;if(!c.open||AUTOING||M.unend||M.phase!=='closed'||!M.day||M.day>=c.days)return false;
   const d=new Date(now()),wd=d.getDay();if(wd===0||wd===6)return false;
   if(dkey(now())===M.sDate)return false;
   const t=d.getHours()*60+d.getMinutes(),[oh,om]=c.open.split(':').map(Number),[ch,cm]=String(c.close||'13:10').split(':').map(Number);
@@ -1361,8 +1361,9 @@ function renderTV(){
      <span class="big">${ph==='setup'?'첫 거래일 준비':ph==='open'?'🟢 장이 열려 있어요':ph==='closed'?'🔴 장이 닫혔어요':'🏁 프로젝트 끝'}</span>
      ${ph==='open'?`<span class="muted">마감 ${closeTxt(M.closeAt)} · 남은 시간 <b class="timer" id="tm" style="font-size:1.3rem"></b></span>`:''}</div>
     <div class="row">${ph==='open'?'<button class="ghost small" id="closeNow">지금 마감</button>':''}${ph==='closed'?'<button class="ghost small" id="reopen">30분 더 열기</button>':''}
-     ${ph==='end'?'<button id="aw">🏆 시상식</button>':`<button id="nextDay">${ph==='setup'?'🔔 첫 거래일 시작':'🌅 새 날 시작'}</button>${M.day?`<button class="${last?'':'ghost'}" id="endBtn">🏁 프로젝트 끝내기</button>`:''}`}</div></div>
+     ${ph==='end'?`<button id="aw">🏆 시상식</button>${canUnend()?'<button class="ghost small" id="unend">↩️ 끝내기 되돌리기</button>':''}`:`<button id="nextDay">${ph==='setup'?'🔔 첫 거래일 시작':'🌅 새 날 시작'}</button>${M.day?`<button class="${last?'':'ghost'}" id="endBtn">🏁 프로젝트 끝내기</button>`:''}`}</div></div>
    ${ph==='closed'&&M.cfg.open&&!last?`<div class="ok-box">⏰ 다음 평일 ${ampm(M.cfg.open)}에 저절로 장이 열려요 (이 화면이 켜져 있어야 해요). 뉴스: <b>${esc(autoNews().t)}</b>${M.qn?' (예약한 뉴스)':' (준비된 다음 뉴스, 🌅 새 날 시작에서 바꾸거나 예약할 수 있어요)'}</div>`:''}
+   ${M.unend&&ph==='closed'?`<div class="ok-box">↩️ 끝내기를 되돌려 ${M.day}일째 장이 닫혔을 때로 돌아왔어요. 아래 수익률 순위를 확인하고 🏁 프로젝트 끝내기를 다시 눌러요.${M.unend.extra?' (끝낼 때 한 번 더 움직였던 주가·환율·예측 점수를 되돌렸어요)':''}${Object.keys(M.unend.est).length?`<br>추정한 친구: ${Object.entries(M.unend.est).map(([n,w])=>`${n}번 ${esc((M.acct[n]||{}).name||'')}(${esc(w.join(', '))})`).join(' · ')}`:''}</div>`:''}
    ${M.tamper?`<div class="warn">⚠ 누군가 보여 주는 장부를 고치려 해서 ${M.tamper}번 되돌렸어요. 선생님 컴퓨터의 장부는 안전해요.</div>`:''}`;
   let body='';
   if(ph==='setup'){
@@ -1385,7 +1386,7 @@ function renderTV(){
     body=`<div class="panel grid center pop"><div class="emoji">🏁</div><div class="huge">투자가 끝났어요</div><p style="font-size:1.2rem;margin:0">모든 주식을 마지막 날 값으로 팔고 쿠키로 바꿨어요. 🍪 쿠키 처리에서 다했니로 돌려줘요.</p>
       <div class="muted">돌려줄 쿠키 ${fin.filter(o=>o.st==='wait').length}명 남음 · ${fin.filter(o=>o.st==='done').length}명 끝</div></div>`;
   }
-  const rk=rankList();
+  const rk=ph==='end'&&M.awards?M.awards.rk:rankList();
   main.innerHTML=`${bar}${body}
    <div class="board">${AS.map(c=>`<div class="co"><div class="hd"><span>${c.e}</span><b>${esc(c.n)}</b></div><div class="pr num">${won(M.prices[c.id])} <small class="${ud((M.chg||{})[c.id]||0)}">${pctTxt((M.chg||{})[c.id]||0)}</small></div>${spark(M.hist[c.id],200,36)}</div>`).join('')}</div>
    <div class="panel fxbar"><span style="font-size:2rem">💵</span><div><div class="muted">오늘의 환율</div><div class="big num">1달러 = ${won(M.fx)} <small class="${ud(M.fxChg||0)}">${pctTxt(M.fxChg||0)}</small></div></div><div style="width:300px;max-width:100%">${spark(M.fxHist,300,50)}</div><div class="muted" style="flex:1;min-width:200px">환율이 오르면 수출하는 회사에 좋고, 원료를 수입하는 회사에는 부담이에요.</div></div>
@@ -1394,7 +1395,8 @@ function renderTV(){
      ${M.cfg.showRank?`<div class="rank">${rk.map((x,i)=>`<div class="r"><b>${i+1}</b><span>${x.n} ${esc(x.name)}</span><span class="num muted">${won(x.v+x.wd*M.cfg.rate)}</span><span class="rt num ${ud(x.ret)}">${pctTxt(x.ret)}</span></div>`).join('')||'<p class="muted" style="margin:0">쿠키를 맡긴 친구가 생기면 보여요</p>'}</div>`:'<p class="muted" style="margin:0">순위를 가렸어요</p>'}</div>
     <div class="panel grid"><h2>📢 오늘의 거래 소식</h2><div class="feed">${M.feed.map(f=>`<div>${esc(f.x)}</div>`).join('')||'<span class="muted">아직 거래가 없어요</span>'}</div></div></div>`;
   if($('#nextDay'))$('#nextDay').onclick=()=>openModal('day');
-  if($('#endBtn'))$('#endBtn').onclick=()=>{if(confirm(`프로젝트를 끝낼까요?\n${M.day}일째 뉴스의 결과로 마지막 주가를 정하고, 모든 주식을 팔아 쿠키로 바꿔요. 되돌릴 수 없어요.`))endProject();};
+  if($('#endBtn'))$('#endBtn').onclick=()=>{if(confirm(`프로젝트를 끝낼까요?\n마지막 장이 닫힌 가격 그대로 모든 주식을 팔아 쿠키로 바꿔요. (다했니로 쿠키를 돌려주기 전에는 되돌릴 수 있어요)`))endProject();};
+  if($('#unend'))$('#unend').onclick=()=>{if(confirm('끝내기를 되돌릴까요?\n마지막 장이 닫혔을 때로 돌아가요. 확인한 뒤 🏁 프로젝트 끝내기를 다시 누르면 그 가격으로 정산해요.'))unEnd();};
   if($('#closeNow'))$('#closeNow').onclick=()=>{M.closeAt=now();M.phase='closed';saveM();publish();};
   if($('#reopen'))$('#reopen').onclick=()=>{M.closeAt=now()+30*60000;M.phase='open';saveM();publish();};
   if($('#aw'))$('#aw').onclick=()=>{M.award=true;saveM();publish();};
@@ -1517,12 +1519,13 @@ async function startDay(nw,side){
   if(si.length<want){const av={...(nw.x||{})};si.forEach(k=>Object.assign(av,SIDE[k].x));si=[...si,...pickSide(want-si.length,[...(M.sUsed||[]),...si],av)];}M.sUsed=[...(M.sUsed||[]),...si];
   M.side=si.map(k=>({...SIDE[k]}));M.eff=mergeEff(nw.x,M.side.map(n=>n.x));
   if(nw.i!=null&&!M.used.includes(nw.i))M.used.push(nw.i);
-  M.closeAt=nextClose(M.cfg.close);M.sDate=dkey(now());M.phase='open';M.feed=[];M.award=false;
+  M.closeAt=nextClose(M.cfg.close);M.sDate=dkey(now());M.phase='open';M.feed=[];M.award=false;M.unend=null;
   saveM();listenPred();publish();
 }
 async function endProject(){
   await drain();
-  await applyNews();
+  // 마지막 장이 닫힌 가격 그대로 정산해요 (끝낼 때 주가를 한 번 더 움직이지 않아요)
+  M.unend=null;M.preEnd=null;M.preEnd=JSON.parse(JSON.stringify(M));
   const rate=M.cfg.rate;
   // 시상은 마지막 값으로 정산하기 전에 정해요 (정산해도 자산은 같아요)
   const W=awardWinners(),AC=awardCookies();
@@ -1546,6 +1549,52 @@ async function endProject(){
   });
   M.phase='end';M.today=null;M.side=[];M.closeAt=0;
   saveM();publish();
+}
+/* 끝내기 되돌리기: 다했니로 마지막 쿠키를 아직 하나도 돌려주지 않았으면, 마지막 장이 닫힌 때로 돌아가요 */
+const canUnend=()=>!!M&&M.phase==='end'&&!Object.values(M.ops).some(o=>o.fin&&o.st!=='wait');
+async function unEnd(){
+  if(!canUnend())return;
+  await drain();
+  const cur=M;
+  if(M.preEnd){
+    M=fixM(JSON.parse(JSON.stringify(M.preEnd)));
+    Object.assign(M,{rev:cur.rev,cloud:cur.cloud,done:cur.done,tamper:cur.tamper,preEnd:null,award:false,unend:{at:Date.now(),est:{},extra:false}});
+  }else await unEndOld();
+  saveM();publish();
+}
+/* 예전 판(끝낼 때 마지막 날 뉴스로 주가를 한 번 더 움직였던 판)으로 끝낸 방을 되돌려요.
+   주가·환율·예측 점수는 그대로 되돌리고, 가진 주식 수는 거래 기록(최근 40번)으로, 달러는 은행 기록(최근 15개)으로 다시 세요.
+   기록이 모자라는 친구는 '추정'으로 표시해요 */
+async function unEndOld(){
+  const L=M.log[M.log.length-1],extra=!!L&&L.day===M.day,newP={...M.prices},newFx=M.fx,est={};
+  if(extra){
+    let P={};try{P=(await withTimeout(roomRef(ROOM).child('pred/'+M.day).get())).val()||{};}catch(e){}
+    M.log.pop();
+    Object.keys(M.hist).forEach(id=>{const h=M.hist[id];if(h.length>1)h.pop();M.prices[id]=h[h.length-1];});
+    if(M.fxHist.length>1)M.fxHist.pop();M.fx=M.fxHist[M.fxHist.length-1];
+    const pv=M.log[M.log.length-1],f=M.fxHist;M.chg=pv?pv.chg:{};
+    M.fxChg=f.length>1?Math.round((f[f.length-1]-f[f.length-2])/f[f.length-2]*1000)/10:0;
+    Object.entries(P).forEach(([n,p])=>{const a=M.acct[n];if(!a||!p)return;let pt=0;if(p.up&&L.chg[p.up]>0)pt++;if(p.down&&L.chg[p.down]<0)pt++;a.pt=Math.max(0,(a.pt||0)-pt);});
+    M.today={e:L.e,t:L.t,b:'',src:'',w:'',day:L.day};M.eff=L.eff;M.reveal=null;
+  }
+  Object.keys(M.ops).forEach(id=>{if(M.ops[id].fin)delete M.ops[id];});
+  Object.entries(M.acct).forEach(([n,a])=>{
+    if(!a.fin)return;
+    const why=[],q={};
+    (a.tl||[]).forEach(t=>{q[t.c]=(q[t.c]||0)+(t.t==='buy'?t.q:-t.q);});
+    if((a.trades||0)>(a.tl||[]).length)why.push('거래 기록 일부만 남음');
+    const hold={};Object.keys(a.lb||{}).forEach(c=>{if((q[c]||0)>0)hold[c]=q[c];else why.push((COI[c]||{}).n+' 주식 수 모름');});
+    let usd=0;(a.bk||[]).forEach(b=>{const m=String(b.m).match(/💵 (\d+)달러를 .*(샀|팔았)어요/);if(m)usd+=m[2]==='샀'?+m[1]:-m[1];});
+    if(usd<0){usd=0;why.push('달러 기록 일부만 남음');}else if((a.bk||[]).length>=15&&usd>0)why.push('달러 기록 일부만 남음');
+    const sv=Object.entries(hold).reduce((t,[c,x])=>t+x*newP[c],0);
+    // 예금·적금·채권은 끝낼 때 현금으로 합쳐졌어요. 값은 같으니 현금으로 둬요
+    a.cash=a.fin.cash-sv-usd*newFx;a.hold=hold;
+    a.cost=Object.fromEntries(Object.entries(hold).map(([c,x])=>[c,x*M.prices[c]]));
+    a.usd=usd;a.usdCost=usd*M.fx;a.dpst=0;a.sav=null;a.bonds=[];
+    if(why.length)est[n]=why;
+    delete a.fin;
+  });
+  M.awards=null;M.award=false;M.phase='closed';M.closeAt=now();M.unend={at:Date.now(),est,extra};
 }
 
 /* ---------- 창 (새 날 · 쿠키 처리 · 설정 · 백업) ---------- */
